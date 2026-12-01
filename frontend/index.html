@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sistema di ricerca rimborsabilità</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+      integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
+      crossorigin="anonymous"
+    />
+    <script src="saluberrimus.js" defer></script>
+  </head>
+  <body class="bg-body-tertiary">
+    <main class="container py-5">
+      <header class="mb-4 text-center">
+        <h1 class="display-5 fw-semibold">Sistema di ricerca rimborsabilità</h1>
+        <p class="lead text-body-secondary">
+          Informazioni su rimborsabilità e fornitura dei farmaci
+        </p>
+      </header>
+
+      <section
+        class="card border-0 shadow-sm mx-auto mb-4"
+        style="max-width: 48rem"
+        aria-labelledby="searchTitle"
+      >
+        <div class="card-body p-4">
+          <h2 class="h4 card-title mb-3" id="searchTitle">Cerca un farmaco</h2>
+          <form id="inputModel" class="row g-3">
+            <div class="col-12 col-md-5">
+              <label for="medicine" class="form-label">Nome del farmaco</label>
+              <input
+                type="text"
+                class="form-control"
+                id="medicine"
+                placeholder="Obbligatorio"
+                required
+              />
+            </div>
+            <div class="col-12 col-md-5">
+              <label for="region" class="form-label">Regione</label>
+              <input
+                type="text"
+                class="form-control"
+                id="region"
+                list="regionOptions"
+                placeholder="Seleziona una regione"
+                aria-describedby="regionStatus"
+                required
+                disabled
+              />
+              <datalist id="regionOptions"></datalist>
+              <div
+                id="regionStatus"
+                class="form-text"
+                role="status"
+                aria-live="polite"
+              >
+                Caricamento delle regioni...
+              </div>
+            </div>
+            <div class="col-12 col-md-2 d-flex align-items-end">
+              <button
+                id="searchButton"
+                class="btn btn-primary w-100"
+                type="submit"
+                disabled
+              >
+                Cerca
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section
+        id="result"
+        class="card border-0 shadow-sm mx-auto d-none"
+        style="max-width: 48rem"
+        aria-live="polite"
+      >
+        <div id="resultContent" class="card-body p-4"></div>
+      </section>
+
+      <dialog
+        id="priceDialog"
+        class="border-0 rounded shadow p-4"
+        aria-labelledby="priceDialogTitle"
+        style="max-width: 32rem; width: calc(100% - 2rem)"
+      >
+        <h2 id="priceDialogTitle" class="h5 mb-3">Dettaglio prezzi</h2>
+        <div class="row g-2 mb-3">
+          <div class="col-6">
+            <div class="border rounded p-3 h-100">
+              <h3 class="h6">Non esenti</h3>
+              <p id="dialogNonExemptCost" class="mb-0 fw-semibold"></p>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="border rounded p-3 h-100">
+              <h3 class="h6">Esenti (solo differenza)</h3>
+              <p
+                id="dialogExemptCost"
+                class="mb-0 fw-semibold text-success"
+              ></p>
+            </div>
+          </div>
+        </div>
+        <h3 class="h6">Dettaglio costo non esenti</h3>
+        <dl class="row mb-3">
+          <dt class="col-7">Ticket base regionale</dt>
+          <dd id="dialogRegionalBaseCost" class="col-5 text-end"></dd>
+          <dt class="col-7">Differenza prezzo farmaco</dt>
+          <dd id="dialogMedicinePriceDifference" class="col-5 text-end"></dd>
+        </dl>
+        <h3 class="h6">Prezzi del farmaco</h3>
+        <dl class="row mb-3">
+          <dt class="col-7">Prezzo di riferimento</dt>
+          <dd id="dialogReferencePrice" class="col-5 text-end"></dd>
+          <dt class="col-7">Prezzo al pubblico</dt>
+          <dd id="dialogPublicPrice" class="col-5 text-end"></dd>
+        </dl>
+        <form method="dialog" class="text-end">
+          <button type="submit" class="btn btn-secondary" autofocus>
+            Chiudi
+          </button>
+        </form>
+      </dialog>
+    </main>
+  </body>
+</html>

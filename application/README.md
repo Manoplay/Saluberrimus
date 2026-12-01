@@ -41,8 +41,8 @@ The application reads PostgreSQL settings from `application/.env`. Copy
 default to read-only transactions.
 
 `farmaci` stores `nome`, the internal `regione_nome` key, `aic`, prices,
-`classe`, `principio_attivo`, `fornitura`, `carente`, and `note`. Region
-metadata is stored separately in `regioni`.
+`classe`, `principio_attivo`, `fornitura`, `carente`, `note`, and the nullable
+`gruppo_equivalenza` code. Region metadata is stored separately in `regioni`.
 
 Search medicines by a case-insensitive partial match on `nome` or
 `principio_attivo`. The available region names are returned by:
@@ -54,6 +54,20 @@ GET /regioni
 `GET /regioni` returns the sorted list of region names available for searching.
 The frontend loads this list for its region autocomplete and rejects values
 that are not present in the response.
+
+Retrieve members of an equivalence group with:
+
+```http
+GET /farmaci/equivalenti?gruppo=N4B&classe=A&nome=Aspirina
+```
+
+The endpoint returns medicines ordered by the non-negative difference between
+public and reference prices, ascending. A missing or zero reference price
+means a difference of zero; rows whose difference cannot be calculated appear
+last. The frontend shows the difference as the exempt cost and adds the
+selected region's base ticket for the non-exempt cost. It excludes the
+currently displayed medicine and only shows the button when another medicine
+is available in the group.
 
 Search for medicines in a region with:
 
@@ -116,6 +130,9 @@ matching each medicine's AIC against `carenti.csv`; class C's abbreviated AIC
 is matched as a prefix of the full shortage-list AIC.
 Class H oxygen prices marked per cubic metre are stored as numeric values, with
 `Prezzi espressi in €/m³` recorded in `note`.
+Equivalence group codes are imported from the class A and H CSV files; class C
+has no such column. The ingestor adds `gruppo_equivalenza` to existing database
+tables before performing its normal truncate-and-reload of `farmaci`.
 
 The static frontend in `../frontend` calls `http://localhost:3000` by default.
 To use another API host, set `data-api-base-url` on the `<html>` element in

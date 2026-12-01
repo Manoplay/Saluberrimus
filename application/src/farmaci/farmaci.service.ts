@@ -2,7 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ILike, Repository } from 'typeorm';
 import { Farmaco } from './farmaco.entity';
-import { FarmaciResponseDto } from './farmaci-response.dto';
+import {
+  FarmacoDto,
+  FarmacoEquivalenteDto,
+  FarmaciResponseDto,
+} from './farmaci-response.dto';
 import { Regione } from '../regioni/regione.entity';
 
 @Injectable()
@@ -40,16 +44,84 @@ export class FarmaciService {
           costoTicketEsenti: null,
           noteRegionali: null,
         }),
-      farmaci,
+      farmaci: farmaci.map(toFarmacoDto),
     };
+  }
+
+  async findEquivalentMedicines(
+    gruppoEquivalenza: string,
+    classe: string,
+    nomeEscluso: string,
+  ): Promise<FarmacoEquivalenteDto[]> {
+    const farmaci = await this.farmaciRepository.find({
+      where: {
+        gruppoEquivalenza: gruppoEquivalenza.trim(),
+        classe: classe.trim(),
+      },
+    });
+
+    return farmaci
+      .filter(
+        (farmaco) =>
+          normalizeMedicineName(farmaco.nome) !==
+          normalizeMedicineName(nomeEscluso),
+      )
+      .map((farmaco) => ({
+        nome: farmaco.nome,
+        prezzo: calculatePriceDifference(farmaco),
+      }))
+      .sort((first, second) => {
+        if (first.prezzo === null) {
+          return second.prezzo === null ? compareNames(first, second) : 1;
+        }
+        if (second.prezzo === null) {
+          return -1;
+        }
+        return first.prezzo - second.prezzo || compareNames(first, second);
+      });
   }
 }
 
-function normalize(value: string): string {
-  return value.trim().toLocaleLowerCase('it-IT');
+function compareNames(
+  first: FarmacoEquivalenteDto,
+  second: FarmacoEquivalenteDto,
+): number {
+  return first.nome.localeCompare(second.nome, 'it-IT');
 }
 
-function toFarmacoDto(farmaco: Farmaco) {
+function normalizeMedicineName(value: string): string {
+  return value
+    .normalize('NFKC')
+    .trim()
+    .replace(/\s+/gu, ' ')
+    .toLocaleLowerCase('it-IT');
+}
+
+function calculatePriceDifference(farmaco: Farmaco): number | null {
+  if (farmaco.prezzoRiferimento === null) {
+    return 0;
+  }
+
+  const referencePrice = Number(farmaco.prezzoRiferimento);
+  if (!Number.isFinite(referencePrice)) {
+    return null;
+  }
+  if (referencePrice === 0) {
+    return 0;
+  }
+
+  const publicPrice = Number(farmaco.prezzoAlPubblico);
+  if (
+    farmaco.prezzoAlPubblico === null ||
+    !Number.isFinite(publicPrice)
+  ) {
+    return null;
+  }
+
+  return Number(Math.max(publicPrice - referencePrice, 0).toFixed(2));
+}
+
+function toFarmacoDto(farmaco: Farmaco): FarmacoDto {
   return {
     nome: farmaco.nome,
     prezzoRiferimento: farmaco.prezzoRiferimento,
@@ -59,5 +131,6 @@ function toFarmacoDto(farmaco: Farmaco) {
     fornitura: farmaco.fornitura,
     carente: farmaco.carente,
     note: farmaco.note,
+    gruppoEquivalenza: farmaco.gruppoEquivalenza,
   };
 }

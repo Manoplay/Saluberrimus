@@ -70,6 +70,26 @@ class RecordsFromDataframeTests(unittest.TestCase):
             )
             self.assertTrue(records[0][7], medicine_class)
 
+    def test_reads_equivalence_group_and_keeps_it_empty_when_missing(self):
+        dataframe = pd.DataFrame(
+            [
+                {
+                    "Denominazione e Confezione": "Farmaco A",
+                    "Principio attivo": "Principio",
+                    "Codice Gruppo Equivalenza": "N4B",
+                    "AIC": "043658032",
+                }
+            ]
+        )
+
+        class_a_record = ingest.records_from_dataframe(dataframe, "A")[0]
+        class_c_record = ingest.records_from_dataframe(
+            dataframe.drop(columns=["Codice Gruppo Equivalenza"]), "C"
+        )[0]
+
+        self.assertEqual(class_a_record[-2], "N4B")
+        self.assertIsNone(class_c_record[-2])
+
     def test_loads_shortage_aics_from_local_csv(self):
         with TemporaryDirectory() as temporary_directory:
             csv_path = Path(temporary_directory) / "carenti.csv"
@@ -254,7 +274,21 @@ class WriteRecordsTests(unittest.TestCase):
         connection.__enter__.return_value = connection
         cursor = MagicMock()
         connection.cursor.return_value.__enter__.return_value = cursor
-        records = [("Farmaco", "AIFA", None, None, "A", "Principio", None, False, "", "123")]
+        records = [
+            (
+                "Farmaco",
+                "AIFA",
+                None,
+                None,
+                "A",
+                "Principio",
+                None,
+                False,
+                "",
+                None,
+                "123",
+            )
+        ]
 
         with (
             patch.object(ingest, "database_config", return_value={"host": "db"}),
@@ -267,6 +301,7 @@ class WriteRecordsTests(unittest.TestCase):
         statements = [call.args[0] for call in cursor.execute.call_args_list]
         self.assertIn(ingest.CREATE_REGIONI_SQL, statements)
         self.assertIn(ingest.INSERT_AIFA_REGION_SQL, statements)
+        self.assertIn(ingest.ADD_GRUPPO_EQUIVALENZA_COLUMN_SQL, statements)
         self.assertIn("TRUNCATE TABLE farmaci", statements)
         execute_values.assert_called_once_with(
             cursor, ingest.INSERT_SQL, records, page_size=1000

@@ -35,6 +35,7 @@ troncata e ricaricata dai CSV.
 - API: <http://localhost:3000>
 - Elenco regioni: <http://localhost:3000/regioni>
 - Ricerca: `GET /farmaci?nome=aspirina&regione=Lazio`
+- Farmaci equivalenti: `GET /farmaci/equivalenti?gruppo=N4B&classe=A`
 
 Per fermare i container mantenendo i dati PostgreSQL:
 
@@ -57,8 +58,9 @@ cancellare anche il volume PostgreSQL si può usare `docker compose down -v`.
 - `ingestor`: legge i CSV locali; per la classe A usa i prezzi di
   `trasparenza.csv` per AIC e ripiega sui prezzi disponibili in
   `classeA.csv`. Segna `carente` in base agli AIC presenti in `carenti.csv`;
-  per la classe C confronta l'AIC abbreviato come prefisso. Le classi H e C
-  mantengono le rispettive regole per i prezzi.
+  importa il gruppo di equivalenza dai CSV di classe A e H, lasciandolo vuoto
+  per C, che non lo contiene. Per la classe C confronta l'AIC abbreviato come
+  prefisso. Le classi H e C mantengono le rispettive regole per i prezzi.
 - `application`: API NestJS sulla porta 3000. I parametri `DB_*` provengono
   da `application/.env`; Compose imposta `DB_HOST=postgres` all'interno dei
   container.

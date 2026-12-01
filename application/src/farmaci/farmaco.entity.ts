@@ -12,7 +12,8 @@ import { ViewColumn, ViewEntity } from 'typeorm';
       principio_attivo,
       fornitura,
       carente,
-      note
+      note,
+      gruppo_equivalenza
     FROM farmaci
   `,
 })
@@ -24,10 +25,10 @@ export class Farmaco {
   readonly aic: string;
 
   @ViewColumn({ name: 'prezzo_riferimento' })
-  prezzoRiferimento: string;
+  prezzoRiferimento: string | null;
 
   @ViewColumn({ name: 'prezzo_al_pubblico' })
-  prezzoAlPubblico: string;
+  prezzoAlPubblico: string | null;
 
   @ViewColumn({ name: 'classe' })
   classe: string;
@@ -43,4 +44,7 @@ export class Farmaco {
 
   @ViewColumn({ name: 'note' })
   note: string;
+
+  @ViewColumn({ name: 'gruppo_equivalenza' })
+  gruppoEquivalenza: string | null;
 }

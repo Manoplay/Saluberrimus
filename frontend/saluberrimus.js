@@ -183,7 +183,8 @@ document.addEventListener("DOMContentLoaded", function () {
       return;
     }
 
-    farmaci.forEach(function (farmaco) {
+    const equivalentRequests = new Map();
+    farmaci.forEach(function (farmaco, index) {
       const article = document.createElement("article");
       article.className = "mb-4";
 
@@ -206,8 +207,188 @@ document.addEventListener("DOMContentLoaded", function () {
       }
       article.append(details);
 
+      if (farmaco.gruppoEquivalenza) {
+        appendEquivalentMedicines(
+          article,
+          farmaco,
+          index,
+          responseDto.regione,
+          equivalentRequests
+        );
+      }
+
       resultContent.append(article);
     });
+  }
+
+  async function appendEquivalentMedicines(
+    article,
+    farmaco,
+    index,
+    region,
+    equivalentRequests
+  ) {
+    const button = document.createElement("button");
+    button.className = "btn btn-outline-primary btn-sm mt-3";
+    button.type = "button";
+    button.textContent = "Mostra farmaci equivalenti";
+    button.setAttribute("aria-expanded", "false");
+    button.hidden = true;
+
+    const panel = document.createElement("div");
+    panel.className = "d-none mt-3";
+    panel.id = `equivalentMedicines-${index}`;
+    button.setAttribute("aria-controls", panel.id);
+
+    article.append(button, panel);
+
+    try {
+      const equivalents = await loadEquivalentMedicines(
+        farmaco,
+        equivalentRequests
+      );
+      const otherMedicines = equivalents.filter(
+        (equivalent) =>
+          normalizeMedicineName(equivalent.nome) !==
+          normalizeMedicineName(farmaco.nome)
+      );
+      if (otherMedicines.length === 0) {
+        button.remove();
+        panel.remove();
+        return;
+      }
+
+      button.hidden = false;
+      button.addEventListener("click", function () {
+        const isExpanded = button.getAttribute("aria-expanded") === "true";
+        panel.classList.toggle("d-none", isExpanded);
+        button.setAttribute("aria-expanded", String(!isExpanded));
+        if (!isExpanded) {
+          renderEquivalentMedicines(panel, otherMedicines, region);
+        }
+      });
+    } catch (error) {
+      button.remove();
+      panel.remove();
+      article.append(
+        createMessage(
+          `Impossibile verificare i farmaci equivalenti: ${error.message}`,
+          "small text-danger"
+        )
+      );
+    }
+  }
+
+  function loadEquivalentMedicines(farmaco, equivalentRequests) {
+    const normalizedName = normalizeMedicineName(farmaco.nome);
+    const key = `${farmaco.classe}:${farmaco.gruppoEquivalenza}:${normalizedName}`;
+    if (!equivalentRequests.has(key)) {
+      const url = new URL("/farmaci/equivalenti", apiBaseUrl);
+      url.searchParams.set("gruppo", farmaco.gruppoEquivalenza);
+      url.searchParams.set("classe", farmaco.classe);
+      url.searchParams.set("nome", farmaco.nome);
+
+      equivalentRequests.set(
+        key,
+        fetch(url).then(async (response) => {
+          const equivalents = await response.json();
+          if (!response.ok) {
+            const detail = Array.isArray(equivalents?.message)
+              ? equivalents.message.join(", ")
+              : equivalents?.message;
+            throw new Error(
+              detail ||
+                "Errore durante il caricamento dei farmaci equivalenti."
+            );
+          }
+          if (
+            !Array.isArray(equivalents) ||
+            equivalents.some(
+              (medicine) =>
+                typeof medicine?.nome !== "string" ||
+                !(
+                  medicine.prezzo === null ||
+                  typeof medicine.prezzo === "number"
+                )
+            )
+          ) {
+            throw new Error("Il server ha restituito equivalenti non validi.");
+          }
+          return equivalents;
+        })
+      );
+    }
+
+    return equivalentRequests.get(key);
+  }
+
+  function normalizeMedicineName(value) {
+    return value
+      .normalize("NFKC")
+      .trim()
+      .replace(/\s+/gu, " ")
+      .toLocaleLowerCase("it");
+  }
+
+  function renderEquivalentMedicines(container, equivalents, region) {
+    if (equivalents.length === 0) {
+      container.replaceChildren(
+        createMessage("Nessun farmaco equivalente disponibile.")
+      );
+      return;
+    }
+
+    const table = document.createElement("table");
+    table.className = "table table-sm table-striped mb-0";
+
+    const header = document.createElement("thead");
+    const headerRow = document.createElement("tr");
+    ["Nome", "Prezzo per esenti", "Prezzo per non esenti"].forEach((label) => {
+      const cell = document.createElement("th");
+      cell.scope = "col";
+      cell.textContent = label;
+      headerRow.append(cell);
+    });
+    header.append(headerRow);
+
+    const body = document.createElement("tbody");
+    equivalents.forEach((equivalent) => {
+      const row = document.createElement("tr");
+      const name = document.createElement("td");
+      name.textContent = equivalent.nome;
+      const exemptPrice = document.createElement("td");
+      exemptPrice.textContent = formatOptionalPrice(equivalent.prezzo);
+      const nonExemptPrice = document.createElement("td");
+      nonExemptPrice.textContent = formatOptionalPrice(
+        calculateEquivalentNonExemptCost(equivalent, region)
+      );
+      row.append(name, exemptPrice, nonExemptPrice);
+      body.append(row);
+    });
+
+    table.append(header, body);
+    container.replaceChildren(table);
+  }
+
+  function calculateEquivalentNonExemptCost(equivalent, region) {
+    return addRegionalBaseTicket(equivalent.prezzo, region);
+  }
+
+  function calculateNonExemptCost(farmaco, region) {
+    const medicineDifference = calculatePriceDifference(
+      farmaco.prezzoAlPubblico,
+      farmaco.prezzoRiferimento
+    );
+    return addRegionalBaseTicket(medicineDifference, region);
+  }
+
+  function addRegionalBaseTicket(medicineDifference, region) {
+    const regionalBase = parsePrice(region.costoTicketBase);
+    if (regionalBase === null || medicineDifference === null) {
+      return null;
+    }
+
+    return regionalBase + medicineDifference;
   }
 
   function appendPayableDetail(list, farmaco, region) {
@@ -295,28 +476,18 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function calculatePriceDifference(publicPriceValue, referencePriceValue) {
-    const publicAmount = parsePrice(publicPriceValue);
     const referenceAmount = parsePrice(referencePriceValue);
 
-    if (publicAmount === null && referenceAmount === null) { // reference amount fa sempre fallback a 0
+    if (referenceAmount === null || referenceAmount === 0) {
+      return 0;
+    }
+
+    const publicAmount = parsePrice(publicPriceValue);
+    if (publicAmount === null) {
       return null;
     }
 
-    return Math.max(0, publicAmount - referenceAmount ?? 0);
-  }
-
-  function calculateNonExemptCost(farmaco, region) {
-    const regionalBase = parsePrice(region.costoTicketBase);
-    const medicineDifference = calculatePriceDifference(
-      farmaco.prezzoAlPubblico,
-      farmaco.prezzoRiferimento
-    );
-
-    if (regionalBase === null || medicineDifference === null) {
-      return null;
-    }
-
-    return regionalBase + medicineDifference;
+    return Math.max(0, publicAmount - referenceAmount);
   }
 
   function parsePrice(value) {

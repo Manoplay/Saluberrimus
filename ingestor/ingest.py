@@ -29,6 +29,10 @@ COLUMN_ALIASES = {
     "prezzo_al_pubblico": ("prezzoalpubblico",),
     "prezzo_riferimento": ("prezzoexfactory", "prezzoriferimentossn"),
     "aic": ("aic", "codiceaic", "aicfarmaco"),
+    "gruppo_equivalenza": (
+        "codicegruppoequivalenza",
+        "gruppoequivalenza",
+    ),
 }
 
 CREATE_REGIONI_SQL = """
@@ -58,6 +62,7 @@ CREATE TABLE IF NOT EXISTS farmaci (
     fornitura TEXT,
     carente BOOLEAN NOT NULL DEFAULT FALSE,
     note TEXT NOT NULL DEFAULT '',
+    gruppo_equivalenza TEXT,
     aic TEXT NOT NULL,
     CONSTRAINT fk_farmaci_regione FOREIGN KEY (regione_nome)
         REFERENCES regioni (nome)
@@ -93,6 +98,11 @@ ADD_REGIONE_NOME_COLUMN_SQL = """
 ALTER TABLE farmaci ADD COLUMN IF NOT EXISTS regione_nome TEXT
 """
 
+ADD_GRUPPO_EQUIVALENZA_COLUMN_SQL = """
+ALTER TABLE farmaci
+ADD COLUMN IF NOT EXISTS gruppo_equivalenza TEXT
+"""
+
 SET_DEFAULT_REGION_SQL = """
 UPDATE farmaci SET regione_nome = 'AIFA' WHERE regione_nome IS NULL
 """
@@ -122,7 +132,7 @@ $$
 INSERT_SQL = """
 INSERT INTO farmaci (
     nome, regione_nome, prezzo_riferimento, prezzo_al_pubblico, classe,
-    principio_attivo, fornitura, carente, note, aic
+    principio_attivo, fornitura, carente, note, gruppo_equivalenza, aic
 ) VALUES %s
 """
 
@@ -220,6 +230,7 @@ def records_from_dataframe(
         field: find_column(dataframe, field, required=field not in (
             "prezzo_riferimento",
             "prezzo_al_pubblico",
+            "gruppo_equivalenza",
         ))
         for field in COLUMN_ALIASES
     }
@@ -298,6 +309,11 @@ def records_from_dataframe(
             if price_units
             else ""
         )
+        equivalence_group = (
+            cell_text(row[columns["gruppo_equivalenza"]])
+            if columns["gruppo_equivalenza"]
+            else ""
+        )
         records.append(
             (
                 name,
@@ -309,6 +325,7 @@ def records_from_dataframe(
                 None,
                 carente,
                 note,
+                equivalence_group or None,
                 aic,
             )
         )
@@ -478,6 +495,7 @@ def write_records(records_by_class: Dict[str, Sequence[Tuple[object, ...]]]) -> 
             cursor.execute(CREATE_TABLE_SQL)
             cursor.execute(MIGRATE_REGIONE_COLUMN_SQL)
             cursor.execute(ADD_REGIONE_NOME_COLUMN_SQL)
+            cursor.execute(ADD_GRUPPO_EQUIVALENZA_COLUMN_SQL)
             cursor.execute(SET_DEFAULT_REGION_SQL)
             cursor.execute(SEED_EXISTING_REGIONS_SQL)
             cursor.execute(

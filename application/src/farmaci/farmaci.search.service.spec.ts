@@ -41,4 +41,71 @@ describe('FarmaciService search fields', () => {
       ],
     });
   });
+
+  it('includes the equivalence group in medicine search results', async () => {
+    farmaciRepository.find.mockResolvedValue([
+      createFarmaco('Farmaco', '10.00', '8.00'),
+    ]);
+
+    const response = await service.searchByNomeAndRegione('farmaco', 'Lazio');
+
+    expect(response.farmaci[0].gruppoEquivalenza).toBe('GR1');
+  });
+
+  it('returns equivalent medicines ordered by public-reference price difference', async () => {
+    farmaciRepository.find.mockResolvedValue([
+      createFarmaco('Prezzo più alto', '10.00', '7.00'),
+      createFarmaco('Prezzo più basso', '8.00', '7.00'),
+      createFarmaco('Copertura nulla', '10.00', null),
+      createFarmaco('Copertura zero', '10.00', '0.00'),
+      createFarmaco('Prezzo non disponibile', null, '7.00'),
+    ]);
+
+    await expect(
+      service.findEquivalentMedicines('GR1', 'A', 'Farmaco selezionato'),
+    ).resolves.toEqual([
+      { nome: 'Copertura nulla', prezzo: 0 },
+      { nome: 'Copertura zero', prezzo: 0 },
+      { nome: 'Prezzo più basso', prezzo: 1 },
+      { nome: 'Prezzo più alto', prezzo: 3 },
+      { nome: 'Prezzo non disponibile', prezzo: null },
+    ]);
+    expect(farmaciRepository.find).toHaveBeenCalledWith({
+      where: { gruppoEquivalenza: 'GR1', classe: 'A' },
+    });
+  });
+
+  it('excludes the selected medicine even when whitespace differs', async () => {
+    farmaciRepository.find.mockResolvedValue([
+      createFarmaco('Farmaco selezionato', '10.00', '7.00'),
+      createFarmaco('Altro farmaco', '9.00', '7.00'),
+    ]);
+
+    await expect(
+      service.findEquivalentMedicines(
+        'GR1',
+        'A',
+        '  Farmaco selezionato  ',
+      ),
+    ).resolves.toEqual([{ nome: 'Altro farmaco', prezzo: 2 }]);
+  });
 });
+
+function createFarmaco(
+  nome: string,
+  prezzoAlPubblico: string | null,
+  prezzoRiferimento: string | null,
+): Farmaco {
+  return {
+    nome,
+    aic: '123',
+    prezzoAlPubblico,
+    prezzoRiferimento,
+    classe: 'A',
+    principioAttivo: 'principio',
+    fornitura: 'fornitura',
+    carente: false,
+    note: '',
+    gruppoEquivalenza: 'GR1',
+  };
+}
